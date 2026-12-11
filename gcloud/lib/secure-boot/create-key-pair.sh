@@ -16,6 +16,8 @@
 # fetches an already published key pair from cloud secrets
 
 set -e
+set -o pipefail
+umask 077
 
 # https://github.com/glevand/secure-boot-utils
 
@@ -45,11 +47,13 @@ function create_key () {
     # If the secrets exist in secret manager, populate the tls/ directory
     if [[ ! -f "${PRIVATE_KEY}" ]] && gcloud secrets describe "${CA_CERT_SECRET_NAME}" > /dev/null ; then
       mkdir -p tls
+      chmod 700 tls
 
       gcloud secrets versions access "1" \
         --project="${PROJECT_ID}" \
         --secret="${CA_KEY_SECRET_NAME}" \
         | dd of="${PRIVATE_KEY}" status=none
+      chmod 600 "${PRIVATE_KEY}"
 
       gcloud secrets versions access "1" \
         --project="${PROJECT_ID}" \
@@ -75,10 +79,13 @@ function create_key () {
 
     if [[ -f "${PRIVATE_KEY}" ]]; then
 #        echo "key already exists.  Skipping generation." >&2
+        chmod 700 tls
+        chmod 600 "${PRIVATE_KEY}"
         modulus_md5sum="$(cat tls/modulus-md5sum.txt)"
         return
     fi
     mkdir -p tls
+    chmod 700 tls
 
     echo "generating '${CN_VAL}' '${CACERT}', '${CACERT_DER}' and '${PRIVATE_KEY}'" >&2
     # Generate new x.509 key and cert
@@ -92,6 +99,7 @@ function create_key () {
             -days 3650 \
             -subj "/CN=${CN_VAL}/" \
             -out "${CACERT}"
+    chmod 600 "${PRIVATE_KEY}"
 
     # Create a DER-format version of the cert
     openssl x509 \
